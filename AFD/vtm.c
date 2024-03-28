@@ -29,7 +29,8 @@ static VT_CONTEXTS_t mVtContexts;
 
 void init_vt_context(void) {
     int i;
-    int overscan_mode;
+    int overscanMode;
+    int blackPolicy;
     S_VT_OVERSCANS_t defaultOverscan;
 
     mVtContexts.mAspectMode = ASPECT_MODE_CUSTOM;
@@ -58,11 +59,17 @@ void init_vt_context(void) {
     defaultOverscan.sd.be = SD_OVERSCAN_V;
 
     #ifdef ENABLE_INTERNAL_OVERSCAN
-        overscan_mode = OVER_SCAN_AUTO;
+        overscanMode = OVER_SCAN_AUTO;
     #else
-        overscan_mode = OVER_SCAN_OFF;
+        overscanMode = OVER_SCAN_OFF;
     #endif
-    VT_Set_Global_Overscan(overscan_mode, &defaultOverscan);
+    #ifdef ENABLE_RECEIVER_BLACK_OVER_TRANSMITTER
+        blackPolicy = 1;
+    #else
+        blackPolicy = 0;
+    #endif
+    VT_Set_Global_Overscan(overscanMode, &defaultOverscan);
+    VT_SetBlackPolicy(blackPolicy);
 }
 
 void* create_vtc(int path) {
@@ -159,6 +166,18 @@ void set_over_scan_mode(int mode) {
             if (mVtContexts.vs[i].path != -1) {
                 mVtContexts.vs[i].vtc.settings_changed = 1;
             }
+        }
+    }
+}
+
+void set_black_policy(int policy) {
+    int i;
+
+    VT_SetBlackPolicy(policy);
+
+    for (i = 0; i < MAX_PLAYER_INSTANCES; i ++) {
+        if (mVtContexts.vs[i].path != -1) {
+            mVtContexts.vs[i].vtc.settings_changed = 1;
         }
     }
 }

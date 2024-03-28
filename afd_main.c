@@ -54,7 +54,7 @@ static dev_t aml_afd_devno;
 static struct cdev *aml_afd_cdevp;
 
 
-static char afd_version_str[] = "AFD module: v2024.03.01b";
+static char afd_version_str[] = "AFD module: v2024.03.27d";
 static unsigned int afd_debug_flag;
 static unsigned int afd_debug_value_flag;
 
@@ -471,6 +471,24 @@ static ssize_t overscan_mode_store(struct class *class, struct class_attribute *
     return size;
 }
 
+static ssize_t black_policy_show(struct class *class, struct class_attribute *attr,
+                          char *buf) {
+    return 0;
+}
+
+static ssize_t black_policy_store(struct class *class, struct class_attribute *attr,
+                           const char *buf, size_t size) {
+    unsigned int val;
+    ssize_t ret;
+
+    val = 0;
+    ret = kstrtoint(buf, 0, &val);
+    if (ret != 0) return -EINVAL;
+
+    set_black_policy(val);
+
+    return size;
+}
 
 static ssize_t state_show(struct class *cla, struct class_attribute *attr,
                             char *buf) {
@@ -498,6 +516,7 @@ static CLASS_ATTR_RW(enable);
 static CLASS_ATTR_RW(scaling);
 static CLASS_ATTR_RW(aspect_mode);
 static CLASS_ATTR_RW(overscan_mode);
+static CLASS_ATTR_RW(black_policy);
 static CLASS_ATTR_RW(state);
 
 static struct attribute *afd_module_class_attrs[] = {&class_attr_debug.attr,
@@ -506,6 +525,7 @@ static struct attribute *afd_module_class_attrs[] = {&class_attr_debug.attr,
                                                      &class_attr_scaling.attr,
                                                      &class_attr_aspect_mode.attr,
                                                      &class_attr_overscan_mode.attr,
+                                                     &class_attr_black_policy.attr,
                                                      &class_attr_state.attr,
                                                      NULL};
 
@@ -523,6 +543,7 @@ static struct class_attribute afd_module_class_attrs[] = {
     __ATTR(scaling, 0664, scaling_show, scaling_store),
     __ATTR(aspect_mode, 0664, aspect_mode_show, aspect_mode_store),
     __ATTR(overscan_mode, 0664, overscan_mode_show, overscan_mode_store),
+    __ATTR(black_policy, 0664, black_policy_show, black_policy_store),
     __ATTR(state, 0664, state_show, state_store),
     __ATTR_NULL
 };

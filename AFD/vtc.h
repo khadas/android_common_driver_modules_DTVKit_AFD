@@ -30,6 +30,7 @@
 
 #define ENABLE_INTERNAL_OVERSCAN
 //#define ADD_CROP_RATIO_TO_OUT
+#define ENABLE_RECEIVER_BLACK_OVER_TRANSMITTER
 
 #define SD_OVERSCAN_H 22
 #define SD_OVERSCAN_V 14
@@ -99,14 +100,16 @@ typedef struct {
 } S_VIDEO_SCALE;
 
 typedef enum {
-    BOX_TOP = 0,
-    BOX_CENTER = 1,
-} E_BOX_POS;
+    ACTIVE_TOP = 0,
+    ACTIVE_CENTER = 1,
+    ACTIVE_DISPLAY = 2,
+    ACTIVE_FRAME = 3
+} E_ACTIVE_POS;
 
 typedef struct {
     uint8_t afd;
     S_VT_FRACTION srcRatio;//src in frame
-    E_BOX_POS posType;
+    E_ACTIVE_POS posType;
     S_VT_FRACTION activeRatio;//active aspect in src (non protect)
 } S_AFD_DESC_T;
 
@@ -134,6 +137,7 @@ typedef struct {
 } S_VT_CONVERSION_STATE;
 
 void VT_Set_Global_Overscan(E_OVER_SCAN_MODE mode, S_VT_OVERSCANS_t *overscan);
+void VT_SetBlackPolicy(int policy);
 void VT_Enter(void *context);
 void VT_Leave(void *context);
 void VT_Reset(S_VT_CONVERSION_STATE* vtc);

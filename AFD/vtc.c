@@ -48,20 +48,21 @@
 
 static E_OVER_SCAN_MODE mOverscanMode;
 static S_VT_OVERSCANS_t mVtOverscan;
+static int mBlackPolicy;
 
 static const S_AFD_DESC_T afd_descriptions[] = {
-    {0,  {0, 0}, BOX_CENTER, {0, 0}},
-    {2,  {16, 9}, BOX_TOP, {16, 9}},
-    {3,  {14, 9}, BOX_TOP, {14, 9}},
-    {4,  {16, 9}, BOX_CENTER, {16, 0}},
-    {8,  {0, 0}, BOX_CENTER, {0, 0}},
-    {9,  {4, 3}, BOX_CENTER, {4, 3}},
-    {10, {16, 9}, BOX_CENTER, {16, 9}},
-    {11, {14, 9}, BOX_CENTER, {14, 9}},
-    {12, {0, 0}, BOX_CENTER, {0, 0}},
-    {13, {4, 3}, BOX_CENTER, {14, 9}},
-    {14, {16, 9}, BOX_CENTER, {14, 9}},
-    {15, {16, 9}, BOX_CENTER, {4, 3}},
+    {0,  {0, 0}, ACTIVE_FRAME, {0, 0}},
+    {2,  {16, 9}, ACTIVE_TOP, {16, 9}},
+    {3,  {14, 9}, ACTIVE_TOP, {14, 9}},
+    {4,  {0, 0}, ACTIVE_DISPLAY, {0, 0}},
+    {8,  {0, 0}, ACTIVE_FRAME, {0, 0}},
+    {9,  {0, 0}, ACTIVE_FRAME, {4, 3}},
+    {10, {0, 0}, ACTIVE_FRAME, {16, 9}},
+    {11, {0, 0}, ACTIVE_FRAME, {14, 9}},
+    {12, {0, 0}, ACTIVE_CENTER, {0, 0}},
+    {13, {4, 3}, ACTIVE_CENTER, {14, 9}},
+    {14, {16, 9}, ACTIVE_CENTER, {14, 9}},
+    {15, {16, 9}, ACTIVE_CENTER, {4, 3}},
 };
 
 static void InitRect(S_RECTANGLE *rect, int32_t left, int32_t top, int32_t width,
@@ -72,6 +73,10 @@ void VT_Set_Global_Overscan(E_OVER_SCAN_MODE mode, S_VT_OVERSCANS_t *overscan) {
     if (overscan) {
         memcpy(&mVtOverscan, overscan, sizeof(S_VT_OVERSCANS_t));
     }
+}
+
+void VT_SetBlackPolicy(int policy) {
+    mBlackPolicy = policy;
 }
 
 void VT_Enter(void *context) {
@@ -252,11 +257,52 @@ static void updateActiveInfo(S_VT_CONVERSION_STATE *state,
                                     S_AFD_DESC_T * afdDesc,
                                     S_VT_FRACTION frameRatio,
                                     S_RECTANGLE *videoRet) {
-    if (afdDesc->afd == 0 || afdDesc->afd == 8 || afdDesc->afd == 12) {
-        afdDesc->srcRatio.numerator = frameRatio.numerator;
-        afdDesc->activeRatio.numerator = frameRatio.numerator;
-        afdDesc->srcRatio.denominator = frameRatio.denominator;
-        afdDesc->activeRatio.denominator = frameRatio.denominator;
+    int dstCmpFrame = 0;
+    uint16_t screenWidth = state->screen_width;
+    uint16_t screenHeight = state->screen_height;
+    S_VT_FRACTION displayRatio = {screenWidth, screenHeight};
+    S_VT_FRACTION ratio16_9 = {16, 9};
+
+    if (afdDesc->posType == ACTIVE_FRAME) {
+        if (afdDesc->srcRatio.numerator == 0) {
+            if (afdDesc->activeRatio.numerator != 0 && mBlackPolicy > 0)
+                afdDesc->srcRatio.numerator = afdDesc->activeRatio.numerator;
+            else
+                afdDesc->srcRatio.numerator = frameRatio.numerator;
+        }
+
+        if (afdDesc->srcRatio.denominator == 0) {
+            if (afdDesc->activeRatio.denominator != 0 && mBlackPolicy > 0)
+                afdDesc->srcRatio.denominator = afdDesc->activeRatio.denominator;
+            else
+                afdDesc->srcRatio.denominator = frameRatio.denominator;
+        }
+
+        if (afdDesc->activeRatio.numerator == 0)
+            afdDesc->activeRatio.numerator = frameRatio.numerator;
+
+        if (afdDesc->activeRatio.denominator == 0)
+            afdDesc->activeRatio.denominator = frameRatio.denominator;
+    } else if (afdDesc->posType == ACTIVE_DISPLAY) {
+        if (afdDesc->srcRatio.numerator == 0)
+            afdDesc->srcRatio.numerator = frameRatio.numerator;
+
+        if (afdDesc->srcRatio.denominator == 0)
+            afdDesc->srcRatio.denominator = frameRatio.denominator;
+
+        if (compareRatio(displayRatio, ratio16_9)) {
+            displayRatio.numerator = 16;
+            displayRatio.denominator = 9;
+        }
+
+        dstCmpFrame = compareRatio(displayRatio, frameRatio);
+        if (dstCmpFrame > 0) {
+            afdDesc->activeRatio.numerator = displayRatio.numerator;
+            afdDesc->activeRatio.denominator = displayRatio.denominator;
+        } else {
+            afdDesc->activeRatio.numerator = frameRatio.numerator;
+            afdDesc->activeRatio.denominator = frameRatio.denominator;
+        }
     }
     scaleFrameToAr(state);
     videoRet->width = state->virtual_video_width;
@@ -328,7 +374,7 @@ static void applyOverscan(S_VT_CONVERSION_STATE *state, S_AFD_DESC_T *afdDesc, S
                     state->video_scale.v.denominator,
                     state->video_scale.v.numerator);
         videoRet->top += tmp;
-        if (afdDesc->posType == BOX_TOP &&
+        if (afdDesc->posType == ACTIVE_TOP &&
                 (compareRatio(afdDesc->srcRatio, state->video_ratio) > 0))
             videoRet->height -= tmp;
         else
@@ -336,6 +382,8 @@ static void applyOverscan(S_VT_CONVERSION_STATE *state, S_AFD_DESC_T *afdDesc, S
     }
 }
 
+#if 0
+//keep cropToDisplay for future
 static void cropToDisplay(S_VT_CONVERSION_STATE *state,
                                 S_AFD_DESC_T * afdDesc,
                                 S_VT_FRACTION frameRatio,
@@ -367,15 +415,16 @@ static void cropToDisplay(S_VT_CONVERSION_STATE *state,
         }
     }
 }
+#endif
 
-static void cropBlueArea(S_AFD_DESC_T * afdDesc,
+static void cropUselessArea(S_AFD_DESC_T * afdDesc,
                                 S_VT_FRACTION frameRatio,
                                 S_RECTANGLE *videoRet,
                                 S_VT_FRACTION *outRatio) {
     int srcCmpFrame = 0;
 
-    if (afdDesc->activeRatio.denominator == 0)
-        return;
+    //if (afdDesc->activeRatio.denominator == 0)
+    //    return;
 
     srcCmpFrame = compareRatio(afdDesc->srcRatio, frameRatio);
     if (srcCmpFrame > 0) {
@@ -383,7 +432,7 @@ static void cropBlueArea(S_AFD_DESC_T * afdDesc,
         uint16_t h = scaleInt(videoRet->width,
                                 afdDesc->srcRatio.denominator,
                                 afdDesc->srcRatio.numerator);
-        if (afdDesc->posType == BOX_CENTER) {
+        if (afdDesc->posType != ACTIVE_TOP) {
             videoRet->top += (videoRet->height - h) / 2;
         }
         videoRet->height = h;
@@ -519,9 +568,9 @@ static void processAfd(S_VT_CONVERSION_STATE *state) {
             //apply overscan if enabled
             applyOverscan(state, &afdDesc, &input_rectangle);
             //for afd 4, directly scale to display
-            cropToDisplay(state, &afdDesc, frameRatio, &input_rectangle, &outputRatio);
+            //cropToDisplay(state, &afdDesc, frameRatio, &input_rectangle, &outputRatio);
             //crop extra area in the src to frame
-            cropBlueArea(&afdDesc, frameRatio, &input_rectangle, &outputRatio);
+            cropUselessArea(&afdDesc, frameRatio, &input_rectangle, &outputRatio);
             //crop shoot and protect area base on display ratio
             cropProtectArea(&afdDesc, state->screen_width,
                 state->screen_height, &input_rectangle, &outputRatio);

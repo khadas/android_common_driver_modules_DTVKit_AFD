@@ -48,6 +48,7 @@ void* find_vtc_inst(int inst_id);
 void* find_vtc_inst_by_handle(void * handle);
 void apply_aspect(int mode);
 void set_over_scan_mode(int mode);
+void set_black_policy(int policy);
 unsigned int  get_vtc_paths(int* array, unsigned int size);
 
 void print_afd_value(char *buf, int count, int debug_val);
