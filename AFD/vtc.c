@@ -185,8 +185,8 @@ void VT_DisableScalingMode(void *context){
     }
 }
 
-static int32_t gcd(int32_t a, int32_t b) {
-    int32_t r;
+static int gcd(int a, int b) {
+    int r;
 
     while (b != 0) {
         r = b;
@@ -209,8 +209,8 @@ static void findAfdDesc(int afd, S_AFD_DESC_T * afdDesc) {
     }
 }
 
-uint16_t scaleInt(uint16_t x, uint16_t ty, uint16_t tx) {
-    uint16_t y = x * ty / tx;
+int scaleInt(int x, int ty, int tx) {
+    int y = (x * ty) / tx;
     if (tx * y < ty * x)
         y += 1;
     return y;
@@ -429,7 +429,7 @@ static void cropUselessArea(S_AFD_DESC_T * afdDesc,
     srcCmpFrame = compareRatio(afdDesc->srcRatio, frameRatio);
     if (srcCmpFrame > 0) {
         //crop vertical
-        uint16_t h = scaleInt(videoRet->width,
+        int h = scaleInt(videoRet->width,
                                 afdDesc->srcRatio.denominator,
                                 afdDesc->srcRatio.numerator);
         if (afdDesc->posType != ACTIVE_TOP) {
@@ -438,7 +438,7 @@ static void cropUselessArea(S_AFD_DESC_T * afdDesc,
         videoRet->height = h;
     } else if (srcCmpFrame < 0) {
         //crop horizontal
-        uint16_t w = scaleInt(videoRet->height,
+        int w = scaleInt(videoRet->height,
                                 afdDesc->srcRatio.numerator,
                                 afdDesc->srcRatio.denominator);
         videoRet->left += (videoRet->width - w) / 2;
@@ -466,7 +466,7 @@ static void cropProtectArea(S_AFD_DESC_T * afdDesc,
 
     if (srcCmpActive > 0) {
         //horizontal protect
-        uint16_t w = videoRet->width;
+        int w = videoRet->width;
         if (dstCmpActive <= 0) {
             //crop to active
             w = scaleInt(videoRet->height,
@@ -485,7 +485,7 @@ static void cropProtectArea(S_AFD_DESC_T * afdDesc,
         videoRet->width = w;
     } else if (srcCmpActive < 0) {
         //vertical protect
-        uint16_t h = videoRet->height;
+        int h = videoRet->height;
         if (dstCmpActive >= 0) {
             //crop to active
             h = scaleInt(videoRet->width,
@@ -511,11 +511,11 @@ static void calculateDisplayPosition(uint16_t screenWidth, uint16_t screenHeight
     int dstCmpActive = compareRatio(displayRatio, *outRatio);
 
     if (dstCmpActive > 0) {
-        uint16_t w = scaleInt(screenHeight, outRatio->numerator, outRatio->denominator);
+        int w = scaleInt(screenHeight, outRatio->numerator, outRatio->denominator);
         displayRet->left = (screenWidth - w) / 2;
         displayRet->width = w;
     } else if (dstCmpActive < 0) {
-        uint16_t h = scaleInt(screenWidth, outRatio->denominator, outRatio->numerator);
+        int h = scaleInt(screenWidth, outRatio->denominator, outRatio->numerator);
         displayRet->top = (screenHeight - h) / 2;
         displayRet->height = h;
     }
@@ -614,6 +614,8 @@ void AFDHandle(void *context, S_FRAME_DIS_INFO *frame_info,
     S_VT_CONVERSION_STATE *state;
     uint8_t afd_new = afd_value & 0x0f;
     int video_aspect_ratio = 255;
+    int video_numerator_fixed = video_numerator;
+    int video_denominator_fixed = video_denominator;
 
     if (context == NULL) return;
 
@@ -634,16 +636,23 @@ void AFDHandle(void *context, S_FRAME_DIS_INFO *frame_info,
         state->screen_height = frame_info->screen_height;
         changed = TRUE;
     }
-    if (state->video_ratio.numerator != video_numerator
-        || state->video_ratio.denominator != video_denominator) {
-        state->video_ratio.numerator = video_numerator;
-        state->video_ratio.denominator = video_denominator;
-        changed = TRUE;
-    }
-    video_aspect_ratio = getAspect(video_numerator, video_denominator);
-    if (state->video_aspect_ratio != video_aspect_ratio) {
-        state->video_aspect_ratio = video_aspect_ratio;
-        changed = TRUE;
+    {//check video aspect
+        int g = gcd(video_numerator, video_denominator);
+        video_numerator_fixed = video_numerator / g;
+        video_denominator_fixed = video_denominator / g;
+
+        if (state->video_ratio.numerator != video_numerator_fixed
+            || state->video_ratio.denominator != video_denominator_fixed) {
+            state->video_ratio.numerator = video_numerator_fixed;
+            state->video_ratio.denominator = video_denominator_fixed;
+            changed = TRUE;
+        }
+
+        video_aspect_ratio = getAspect(video_numerator_fixed, video_denominator_fixed);
+        if (state->video_aspect_ratio != video_aspect_ratio) {
+            state->video_aspect_ratio = video_aspect_ratio;
+            changed = TRUE;
+        }
     }
     if (state->afd != afd_new) {
         state->afd = afd_new;
