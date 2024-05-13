@@ -54,7 +54,7 @@ static dev_t aml_afd_devno;
 static struct cdev *aml_afd_cdevp;
 
 
-static char afd_version_str[] = "AFD module: v2024.06.12b";
+static char afd_version_str[] = "AFD module: v2024.06.30a";
 static unsigned int afd_debug_flag;
 static unsigned int afd_debug_value_flag;
 
@@ -174,8 +174,13 @@ static int afd_info_get_wrap(void *handle, struct afd_in_param *in,
     S_RECTANGLE crop, disp;
     afd_extra_info extra;
     int h264_field_changed;
+    int source_type;
+    int video_numerator;
+    int video_denominator;
+    int vdin_aspect;
 
     struct afd_handle_s *afd_h = (struct afd_handle_s *)handle;
+    source_type = in->source_type;
 
     if (!handle || !in || !out) {
         if (afd_debug_flag)
@@ -183,14 +188,51 @@ static int afd_info_get_wrap(void *handle, struct afd_in_param *in,
         return ret;
     }
 
-    if (!in->ud_param) {
+    if (source_type == AFD_SOURCE_TYPE_OTHERS && !in->ud_param) {
         if (afd_debug_flag)
-            pr_err("[AFD] ud param is null");
+            pr_err("[AFD] [Decoder] ud param is null");
         return ret;
     }
 
-    afd = getAfdFromMetaInfo((unsigned char *)in->ud_param, &extra, afd_debug_flag);
-    vt = find_vtc_inst(extra.inst_id);
+    if (source_type == AFD_SOURCE_TYPE_OTHERS) {
+        afd = getAfdFromMetaInfo((unsigned char *)in->ud_param, &extra, afd_debug_flag);
+        vt = find_vtc_inst(extra.inst_id);
+        video_numerator = in->video_ar.numerator;
+        video_denominator = in->video_ar.denominator;
+    } else {
+        vdin_aspect = (source_type != AFD_SOURCE_TYPE_HDMI) ? VDIN_RATIO_4_3 : ((in->afd_info >> 4) & 0x0f);
+        afd = (in->afd_info) & 0x0f;
+        vt = find_vtc(DEFAULT_VDIN_PATH);
+        if (!vt) {
+            vt = create_vtc(DEFAULT_VDIN_PATH);
+            if (vt) {
+                vt->inst_id = DEFAULT_VDIN_PATH;
+                VT_Enter(&(vt->vtc));
+            }
+        }
+        extra.inst_id = DEFAULT_VDIN_PATH;
+        extra.pts = 0;
+        extra.poc = 0;
+        extra.video_format = 0;
+        extra.frame_type = 0;
+        if (afd == 0) {
+            //no afd, show full screen
+            video_numerator = in->disp_info.x_end - in->disp_info.x_start + 1;
+            video_denominator = in->disp_info.y_end - in->disp_info.y_start + 1;
+        } else {
+            if (vdin_aspect == VDIN_RATIO_4_3) {
+                video_numerator = 4;
+                video_denominator = 3;
+            } else if (vdin_aspect == VDIN_RATIO_16_9) {
+                video_numerator = 16;
+                video_denominator = 9;
+            } else {
+                //no video ar, hdmi suggest show full window
+                video_numerator = in->disp_info.x_end - in->disp_info.x_start + 1;
+                video_denominator = in->disp_info.y_end - in->disp_info.y_start + 1;
+            }
+        }
+    }
     //for old path devices, decoder maybe has no instance info,
     //we will re-try to find path 0 vtc for main path
     if (!vt) {
@@ -220,7 +262,7 @@ static int afd_info_get_wrap(void *handle, struct afd_in_param *in,
     if (afd_debug_flag) {
         pr_err("[AFD] %s: in inst(%u) with afd(%d) and vpts(%u), context: %p,(%d-%d), video ar(%d,%d), display in(%d,%d,%d,%d)",
             __func__, extra.inst_id, (afd & 0x0f), extra.pts, vt, (vt?vt->path:-1), (vt?vt->inst_id:-1),
-            in->video_ar.numerator, in->video_ar.denominator,
+            video_numerator, video_denominator,
             in->disp_info.x_start, in->disp_info.y_start, in->disp_info.x_end, in->disp_info.y_end);
     }
     if ((int)(in->disp_info.x_end) == -1 || (int)(in->disp_info.y_end) == -1)
@@ -234,7 +276,7 @@ static int afd_info_get_wrap(void *handle, struct afd_in_param *in,
     // adjust afd from frame info
     if (afd_debug_flag && afd_debug_value_flag != 0xff)
         afd = afd_debug_value_flag;
-    else {
+    else if (source_type == AFD_SOURCE_TYPE_OTHERS) {
     #if 0
         h264_field_changed = 0;
         if (afd == 0xff || afd == 0) afd = vt_context->afd;
@@ -268,11 +310,16 @@ static int afd_info_get_wrap(void *handle, struct afd_in_param *in,
     }
     // call afd handle init
     // call afd handle process to get crop and position information.
+    frame_info.source_type = source_type;
     frame_info.video_width = in->video_w;
     frame_info.video_height = in->video_h;
     frame_info.screen_width = in->disp_info.x_end - in->disp_info.x_start;
     frame_info.screen_height = in->disp_info.y_end - in->disp_info.y_start;
-    AFDHandle(vt_context, &frame_info, in->video_ar.numerator, in->video_ar.denominator, afd, extra.frame_type);
+    frame_info.over_scan.hs = in->src_crop.left;
+    frame_info.over_scan.vs = in->src_crop.top;
+    frame_info.over_scan.re = in->src_crop.right;
+    frame_info.over_scan.be = in->src_crop.bottom;
+    AFDHandle(vt_context, &frame_info, video_numerator, video_denominator, afd, extra.frame_type);
     crop = getInRectangle(vt_context);
     disp = getOutRectangle(vt_context);
 
@@ -621,15 +668,7 @@ static void try_apply_scaling(struct afd_ctl_scaling_t *s) {
 }
 
 static void try_apply_overscan(struct afd_ctl_overscan_t * ops) {
-    S_VT_OVERSCANS_t newOverscan;
-
-    if (ops) {
-        memcpy(&(newOverscan.uhd), &(ops->uhd_overscan), sizeof(S_VT_CROP_t));
-        memcpy(&(newOverscan.fhd), &(ops->fhd_overscan), sizeof(S_VT_CROP_t));
-        memcpy(&(newOverscan.hd), &(ops->hd_overscan), sizeof(S_VT_CROP_t));
-        memcpy(&(newOverscan.sd), &(ops->sd_overscan), sizeof(S_VT_CROP_t));
-        VT_Set_Global_Overscan(OVER_SCAN_FIXED, &newOverscan);
-    }
+    //deprecated
 }
 
 static void get_vtc_state(int path, struct afd_recv_state_t *state_arg) {

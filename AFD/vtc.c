@@ -47,7 +47,6 @@
 #define FHD_HEIGHT 1080
 
 static E_OVER_SCAN_MODE mOverscanMode;
-static S_VT_OVERSCANS_t mVtOverscan;
 static int mBlackPolicy;
 
 static const S_AFD_DESC_T afd_descriptions[] = {
@@ -65,14 +64,23 @@ static const S_AFD_DESC_T afd_descriptions[] = {
     {15, {16, 9}, ACTIVE_CENTER, {4, 3}},
 };
 
+static const S_AFD_DESC_T wss_descriptions[] = {
+    //{0,  {0, 0}, ACTIVE_FRAME, {0, 0}},
+    {1,  {14, 9}, ACTIVE_CENTER, {14, 9}},
+    {2,  {14, 9}, ACTIVE_TOP, {14, 9}},
+    {4,  {16, 9}, ACTIVE_TOP, {16, 9}},
+    //{7,  {0, 0}, ACTIVE_FRAME, {0, 0}},
+    {8,  {4, 3}, ACTIVE_CENTER, {4, 3}},
+    {11, {16, 9}, ACTIVE_CENTER, {16, 9}},
+    {13, {0, 0}, ACTIVE_DISPLAY, {0, 0}},
+    {14, {4, 3}, ACTIVE_CENTER, {14, 9}},
+};
+
 static void InitRect(S_RECTANGLE *rect, int32_t left, int32_t top, int32_t width,
                      int32_t height);
 
-void VT_Set_Global_Overscan(E_OVER_SCAN_MODE mode, S_VT_OVERSCANS_t *overscan) {
+void VT_Set_Global_Overscan(E_OVER_SCAN_MODE mode) {
     mOverscanMode = mode;
-    if (overscan) {
-        memcpy(&mVtOverscan, overscan, sizeof(S_VT_OVERSCANS_t));
-    }
 }
 
 void VT_SetBlackPolicy(int policy) {
@@ -128,6 +136,10 @@ void VT_Reset(S_VT_CONVERSION_STATE* vtc) {
         new_state->video_scale.v.denominator = 1;
 
         new_state->frame_type = FRAME_UNKNOWN;
+        new_state->over_scan.hs = 0;
+        new_state->over_scan.vs = 0;
+        new_state->over_scan.re = 0;
+        new_state->over_scan.be = 0;
 
         new_state->settings_changed = FALSE;
 
@@ -199,14 +211,24 @@ static int gcd(int a, int b) {
     return a;
 }
 
-static void findAfdDesc(int afd, S_AFD_DESC_T * afdDesc) {
+static void findAfdDesc(int source_type, int afd, S_AFD_DESC_T * afdDesc) {
     int i = 0;
 
-    for (i = 0; i < sizeof(afd_descriptions)/sizeof(S_AFD_DESC_T); i ++) {
-        S_AFD_DESC_T a = afd_descriptions[i];
-        if (a.afd == afd) {
-            memcpy(afdDesc, &a, sizeof(S_AFD_DESC_T));
-            break;
+    if (source_type == 1/*atv*/ || source_type == 2 /*cvbs*/) {
+        for (i = 0; i < sizeof(wss_descriptions)/sizeof(S_AFD_DESC_T); i ++) {
+            S_AFD_DESC_T a = wss_descriptions[i];
+            if (a.afd == afd) {
+                memcpy(afdDesc, &a, sizeof(S_AFD_DESC_T));
+                break;
+            }
+        }
+    } else {
+        for (i = 0; i < sizeof(afd_descriptions)/sizeof(S_AFD_DESC_T); i ++) {
+            S_AFD_DESC_T a = afd_descriptions[i];
+            if (a.afd == afd) {
+                memcpy(afdDesc, &a, sizeof(S_AFD_DESC_T));
+                break;
+            }
         }
     }
 }
@@ -322,48 +344,27 @@ static void applyOverscan(S_VT_CONVERSION_STATE *state, S_AFD_DESC_T *afdDesc, S
 
     if (mOverscanMode == OVER_SCAN_FIXED) {
         apply = 1;
-        if (videoWidth > 1920 || videoHeight > 1080) {
-            cropInfo.hs = mVtOverscan.uhd.hs;
-            cropInfo.vs = mVtOverscan.uhd.vs;
-            cropInfo.re = mVtOverscan.uhd.re;
-            cropInfo.be = mVtOverscan.uhd.be;
-        } else if (videoWidth == 1920 && videoHeight == 1080) {
-            cropInfo.hs = mVtOverscan.fhd.hs;
-            cropInfo.vs = mVtOverscan.fhd.vs;
-            cropInfo.re = mVtOverscan.fhd.re;
-            cropInfo.be = mVtOverscan.fhd.be;
-        } else if (videoWidth > SD_WIDTH) {
-            cropInfo.hs = mVtOverscan.hd.hs;
-            cropInfo.vs = mVtOverscan.hd.vs;
-            cropInfo.re = mVtOverscan.hd.re;
-            cropInfo.be = mVtOverscan.hd.be;
-            if (videoWidth == videoHeight) {
-                cropInfo.hs = cropInfo.vs;
-                cropInfo.re = cropInfo.be;
-            }
-        } else if (videoWidth <= SD_WIDTH) {
-            cropInfo.hs = mVtOverscan.sd.hs;
-            cropInfo.vs = mVtOverscan.sd.vs;
-            cropInfo.re = mVtOverscan.sd.re;
-            cropInfo.be = mVtOverscan.sd.be;
-        }
+        cropInfo.hs = state->over_scan.hs;
+        cropInfo.vs = state->over_scan.vs;
+        cropInfo.re = state->over_scan.re;
+        cropInfo.be = state->over_scan.be;
     } else if (mOverscanMode == OVER_SCAN_AUTO) {
         apply = 1;
         ratio = 25; //25 in 1000
         if (state->afd == 11 && compareRatio(state->video_ratio, frameRatio)) {
             //DTG AFD 2.0 ts, afd 11 (720x576, AR 16:9) has wrong overscan area
-            //It has been fixed in 12.60, but the old stream still using
+            //It has been fixed in 12.60, but the old stream is still using
             cropInfo.vs = cropInfo.be = videoHeight * 20 / 1000;
             cropInfo.hs = cropInfo.re = cropInfo.vs;
         } else {
             cropInfo.hs = cropInfo.re = videoWidth * ratio / 1000;
             cropInfo.vs = cropInfo.be = videoHeight * ratio / 1000;
         }
-    }
-    if (videoHeight >= 2160) {
-        //no overscan for 4k/8k
-        cropInfo.hs = cropInfo.re = 0;
-        cropInfo.vs = cropInfo.be = 0;
+        if (videoHeight >= 2160) {
+            //no overscan for 4k/8k
+            cropInfo.hs = cropInfo.re = 0;
+            cropInfo.vs = cropInfo.be = 0;
+        }
     }
 
     if (apply) {
@@ -563,7 +564,8 @@ static void processAfd(S_VT_CONVERSION_STATE *state) {
         frameRatio.denominator = state->video_ratio.denominator;
 
         afdDesc.afd = 0xff;
-        findAfdDesc(state->afd, &afdDesc);
+        afdDesc.posType = ACTIVE_CENTER;
+        findAfdDesc(state->source_type, state->afd, &afdDesc);
         if (afdDesc.afd != 0xff) {
             //update dynamic src info for afd 8, and scale video frame to math ar
             updateActiveInfo(state, &afdDesc, frameRatio, &input_rectangle);
@@ -585,6 +587,8 @@ static void processAfd(S_VT_CONVERSION_STATE *state) {
             g = gcd(outputRatio.numerator, outputRatio.denominator);
             outputRatio.numerator = (outputRatio.numerator / g);
             outputRatio.denominator = (outputRatio.denominator / g);
+        } else {
+            applyOverscan(state, &afdDesc, &input_rectangle);
         }
     }
 
@@ -622,19 +626,26 @@ void AFDHandle(void *context, S_FRAME_DIS_INFO *frame_info,
     if (context == NULL) return;
 
     state = (S_VT_CONVERSION_STATE *)context;
-    if (state->video_width != frame_info->video_width) {
+    state->source_type = frame_info->source_type;
+    if (state->video_width != frame_info->video_width
+        || state->video_height != frame_info->video_height) {
         state->video_width = frame_info->video_width;
-        changed = TRUE;
-    }
-    if (state->video_height != frame_info->video_height) {
         state->video_height = frame_info->video_height;
         changed = TRUE;
     }
-    if (state->screen_width != frame_info->screen_width) {
-        state->screen_width = frame_info->screen_width;
+    if (state->over_scan.hs != frame_info->over_scan.hs
+        || state->over_scan.vs != frame_info->over_scan.vs
+        || state->over_scan.re != frame_info->over_scan.re
+        || state->over_scan.be != frame_info->over_scan.be) {
+        state->over_scan.hs = frame_info->over_scan.hs;
+        state->over_scan.vs = frame_info->over_scan.vs;
+        state->over_scan.re = frame_info->over_scan.re;
+        state->over_scan.be = frame_info->over_scan.be;
         changed = TRUE;
     }
-    if (state->screen_height != frame_info->screen_height) {
+    if (state->screen_width != frame_info->screen_width
+        || state->screen_width != frame_info->screen_width) {
+        state->screen_width = frame_info->screen_width;
         state->screen_height = frame_info->screen_height;
         changed = TRUE;
     }
@@ -774,20 +785,21 @@ void print_vt_state(void *context, char* buf, int count) {
     crop = getInRectangle(state);
     outRatio = getOutRatio(state);
     scalling_rect = getScalingRect(state);
-    snprintf(buf, count, "  enable : %d\n"
-                         "  aspect : %d(0 auto, 5:cus)\n"
-                         "  ov scan: %d\n"
-                         "  value  : %d\n"
-                         "  scaling: %d %d %d %d\n"
-                         "  res    : %d %d\n"
-                         "  video  : %d %d (%d:%d)\n"
-                         "  screen : %d %d\n"
-                         "  v out  : %d %d %d %d (%d:%d)\n"
-                         "  dis out: %d %d %d %d\n",
+    snprintf(buf, count, "\tenable : %d\n"
+                         "\taspect : %d(0 auto, 5:cus)\n"
+                         "\tov scan: %d\n"
+                         "\tvalue  : %d(%s)\n"
+                         "\tscaling: %d %d %d %d\n"
+                         "\tres    : %d %d\n"
+                         "\tvideo  : %d %d (%d:%d)\n"
+                         "\tscreen : %d %d\n"
+                         "\tv out  : %d %d %d %d (%d:%d)\n"
+                         "\tdis out: %d %d %d %d\n",
                          state->afd_enabled,
                          state->alignment,
                          mOverscanMode,
                          state->afd,
+                         state->source_type == 0 ? "decoder" : "vdin",
                          scalling_rect.left, scalling_rect.top,
                          scalling_rect.width, scalling_rect.height,
                          state->resolution_width, state->resolution_height,

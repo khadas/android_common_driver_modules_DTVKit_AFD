@@ -31,7 +31,6 @@ void init_vt_context(void) {
     int i;
     int overscanMode;
     int blackPolicy;
-    S_VT_OVERSCANS_t defaultOverscan;
 
     mVtContexts.mAspectMode = ASPECT_MODE_CUSTOM;
     for (i = 0; i < MAX_PLAYER_INSTANCES; i ++) {
@@ -41,25 +40,10 @@ void init_vt_context(void) {
         mVtContexts.vs[i].handle = NULL;
     }
 
-    defaultOverscan.uhd.hs = 0;
-    defaultOverscan.uhd.vs = 0;
-    defaultOverscan.uhd.re = 0;
-    defaultOverscan.uhd.be = 0;
-    defaultOverscan.fhd.hs = HD_OVERSCAN_H;
-    defaultOverscan.fhd.vs = HD_OVERSCAN_V;
-    defaultOverscan.fhd.re = HD_OVERSCAN_H;
-    defaultOverscan.fhd.be = HD_OVERSCAN_V;
-    defaultOverscan.hd.hs = HD_OVERSCAN_H;
-    defaultOverscan.hd.vs = HD_OVERSCAN_V;
-    defaultOverscan.hd.re = HD_OVERSCAN_H;
-    defaultOverscan.hd.be = HD_OVERSCAN_V;
-    defaultOverscan.sd.hs = SD_OVERSCAN_H;
-    defaultOverscan.sd.vs = SD_OVERSCAN_V;
-    defaultOverscan.sd.re = SD_OVERSCAN_H;
-    defaultOverscan.sd.be = SD_OVERSCAN_V;
-
     #ifdef ENABLE_INTERNAL_OVERSCAN
         overscanMode = OVER_SCAN_AUTO;
+    #elif (defined ENABLE_PQ_OVERSCAN)
+        overscanMode = OVER_SCAN_FIXED;
     #else
         overscanMode = OVER_SCAN_OFF;
     #endif
@@ -68,7 +52,7 @@ void init_vt_context(void) {
     #else
         blackPolicy = 0;
     #endif
-    VT_Set_Global_Overscan(overscanMode, &defaultOverscan);
+    VT_Set_Global_Overscan(overscanMode);
     VT_SetBlackPolicy(blackPolicy);
 }
 
@@ -160,7 +144,7 @@ void set_over_scan_mode(int mode) {
     int i;
 
     if (mode >= OVER_SCAN_OFF && mode <= OVER_SCAN_FIXED) {
-        VT_Set_Global_Overscan((E_OVER_SCAN_MODE)mode, NULL);
+        VT_Set_Global_Overscan((E_OVER_SCAN_MODE)mode);
 
         for (i = 0; i < MAX_PLAYER_INSTANCES; i ++) {
             if (mVtContexts.vs[i].path != -1) {

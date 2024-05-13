@@ -27,6 +27,7 @@
 #include "vtc.h"
 
 #define MAX_PLAYER_INSTANCES 6
+#define DEFAULT_VDIN_PATH 33
 
 typedef struct vt_context {
     int path;

@@ -31,11 +31,7 @@
 #define ENABLE_INTERNAL_OVERSCAN
 //#define ADD_CROP_RATIO_TO_OUT
 #define ENABLE_RECEIVER_BLACK_OVER_TRANSMITTER
-
-#define SD_OVERSCAN_H 22
-#define SD_OVERSCAN_V 14
-#define HD_OVERSCAN_H 42
-#define HD_OVERSCAN_V 22
+//#define ENABLE_PQ_OVERSCAN
 
 typedef struct {
     int hs;
@@ -43,13 +39,6 @@ typedef struct {
     int re;
     int be;
 } S_VT_CROP_t;
-
-typedef struct {
-    S_VT_CROP_t uhd;
-    S_VT_CROP_t fhd;
-    S_VT_CROP_t hd;
-    S_VT_CROP_t sd;
-} S_VT_OVERSCANS_t;
 
 typedef enum {
     OVER_SCAN_OFF,
@@ -75,6 +64,13 @@ typedef enum {
     ASPECT_UNDEFINED = 255
 } E_ASPECT_RATIO;
 
+typedef enum {
+    VDIN_RATIO_NONE,
+    VDIN_RATIO_4_3,
+    VDIN_RATIO_16_9,
+    VDIN_RATIO_UNKNOWN,
+} E_VDIN_RATIO;
+
 typedef struct s_fraction {
     int32_t numerator;
     int32_t denominator;
@@ -88,10 +84,12 @@ typedef struct {
 } S_RECTANGLE;
 
 typedef struct {
+    int source_type;
     uint32_t video_width;
     uint32_t video_height;
     uint32_t screen_width;
     uint32_t screen_height;
+    S_VT_CROP_t over_scan;
 } S_FRAME_DIS_INFO;
 
 typedef struct {
@@ -114,6 +112,7 @@ typedef struct {
 } S_AFD_DESC_T;
 
 typedef struct {
+    int source_type;
     E_VIDEO_ASPECT_MODE alignment;
     uint8_t scaling_mode;
     S_RECTANGLE app_scaling_window;
@@ -127,6 +126,7 @@ typedef struct {
     uint16_t virtual_video_height;
     uint16_t screen_width;
     uint16_t screen_height;
+    S_VT_CROP_t over_scan;
     S_VT_FRACTION video_ratio;
     E_ASPECT_RATIO video_aspect_ratio;
     uint8_t afd;
@@ -136,7 +136,7 @@ typedef struct {
     S_RECTANGLE input_rectangle, output_rectangle;
 } S_VT_CONVERSION_STATE;
 
-void VT_Set_Global_Overscan(E_OVER_SCAN_MODE mode, S_VT_OVERSCANS_t *overscan);
+void VT_Set_Global_Overscan(E_OVER_SCAN_MODE mode);
 void VT_SetBlackPolicy(int policy);
 void VT_Enter(void *context);
 void VT_Leave(void *context);
