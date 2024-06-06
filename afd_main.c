@@ -54,7 +54,7 @@ static dev_t aml_afd_devno;
 static struct cdev *aml_afd_cdevp;
 
 
-static char afd_version_str[] = "AFD module: v2024.05.10a";
+static char afd_version_str[] = "AFD module: v2024.06.12b";
 static unsigned int afd_debug_flag;
 static unsigned int afd_debug_value_flag;
 
@@ -167,6 +167,7 @@ static int afd_info_get_wrap(void *handle, struct afd_in_param *in,
                              struct afd_out_param *out) {
     int ret = AFD_RESULT_ERROR;
     unsigned char afd;
+    int aspect;
     S_FRAME_DIS_INFO frame_info;
     VT_NODE_t* vt = NULL;
     S_VT_CONVERSION_STATE* vt_context = NULL;
@@ -199,6 +200,17 @@ static int afd_info_get_wrap(void *handle, struct afd_in_param *in,
             vt = find_vtc(0);
         } else {
             if (afd_debug_flag) pr_err("[AFD] %s: Found vt from handle.", __func__);
+        }
+        if (vt) {
+            //for some platform not do afd_release, use inst_id to
+            //check whether player changed
+            if (vt->inst_id != extra.inst_id) {
+                aspect = vt->vtc.alignment;
+                VT_Reset(&(vt->vtc));
+                VT_SetVideoAlignmentPref(&(vt->vtc), aspect);
+                VT_Enter(&(vt->vtc));
+            }
+            vt->inst_id = extra.inst_id;
         }
     } else {
         if (vt->handle == NULL)
@@ -401,7 +413,7 @@ static ssize_t enable_store(struct class *class, struct class_attribute *attr,
             if (!vt) {
                 vt = create_vtc(path);
             }
-            if (vt)
+            if (vt && vt->inst_id == -1)
                 vt->inst_id = inst_id;
             vt_context = vt ? &(vt->vtc) : NULL;
             if (vt_context) VT_Enter(vt_context);

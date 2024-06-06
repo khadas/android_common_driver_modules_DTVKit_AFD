@@ -127,6 +127,8 @@ void VT_Reset(S_VT_CONVERSION_STATE* vtc) {
         new_state->video_scale.v.numerator = 1;
         new_state->video_scale.v.denominator = 1;
 
+        new_state->frame_type = FRAME_UNKNOWN;
+
         new_state->settings_changed = FALSE;
 
         InitRect(&new_state->input_rectangle, 0, 0, SD_WIDTH, SD_HEIGHT);
