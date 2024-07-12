@@ -54,7 +54,7 @@ static dev_t aml_afd_devno;
 static struct cdev *aml_afd_cdevp;
 
 
-static char afd_version_str[] = "AFD module: v2024.06.30a";
+static char afd_version_str[] = "AFD module: v2024.07.12b";
 static unsigned int afd_debug_flag;
 static unsigned int afd_debug_value_flag;
 
@@ -246,7 +246,7 @@ static int afd_info_get_wrap(void *handle, struct afd_in_param *in,
         if (vt) {
             //for some platform not do afd_release, use inst_id to
             //check whether player changed
-            if (vt->inst_id != extra.inst_id) {
+            if (extra.inst_id > vt->inst_id && vt->handle != NULL) {
                 aspect = vt->vtc.alignment;
                 VT_Reset(&(vt->vtc));
                 VT_SetVideoAlignmentPref(&(vt->vtc), aspect);
