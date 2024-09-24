@@ -342,7 +342,8 @@ static void applyOverscan(S_VT_CONVERSION_STATE *state, S_AFD_DESC_T *afdDesc, S
     uint16_t videoHeight = state->video_height;
     S_VT_FRACTION frameRatio = {videoWidth, videoHeight};
 
-    if (mOverscanMode == OVER_SCAN_FIXED) {
+    if (mOverscanMode == OVER_SCAN_FIXED
+        || (state->source_type != 0 && mOverscanMode == OVER_SCAN_AUTO)) {
         apply = 1;
         cropInfo.hs = state->over_scan.hs;
         cropInfo.vs = state->over_scan.vs;
