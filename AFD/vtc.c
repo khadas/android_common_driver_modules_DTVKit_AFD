@@ -645,7 +645,7 @@ void AFDHandle(void *context, S_FRAME_DIS_INFO *frame_info,
         changed = TRUE;
     }
     if (state->screen_width != frame_info->screen_width
-        || state->screen_width != frame_info->screen_width) {
+        || state->screen_height != frame_info->screen_height) {
         state->screen_width = frame_info->screen_width;
         state->screen_height = frame_info->screen_height;
         changed = TRUE;
