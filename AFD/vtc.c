@@ -335,7 +335,7 @@ static void updateActiveInfo(S_VT_CONVERSION_STATE *state,
 
 static void applyOverscan(S_VT_CONVERSION_STATE *state, S_AFD_DESC_T *afdDesc, S_RECTANGLE *videoRet) {
     S_VT_CROP_t cropInfo;
-    int tmp;
+    int tmp_l, tmp_r, tmp_t, tmp_b;
     uint8_t ratio;
     uint8_t apply = 0;
     uint16_t videoWidth = state->video_width;
@@ -369,20 +369,27 @@ static void applyOverscan(S_VT_CONVERSION_STATE *state, S_AFD_DESC_T *afdDesc, S
     }
 
     if (apply) {
-        tmp = scaleInt(cropInfo.hs,
+        tmp_l = scaleInt(cropInfo.hs,
                     state->video_scale.h.denominator,
                     state->video_scale.h.numerator);
-        videoRet->left += tmp;
-        videoRet->width -= tmp * 2;
-        tmp = scaleInt(cropInfo.vs,
+        tmp_r = scaleInt(cropInfo.re,
+                    state->video_scale.h.denominator,
+                    state->video_scale.h.numerator);
+        videoRet->left += tmp_l;
+        videoRet->width -= (tmp_l + tmp_r);
+
+        tmp_t = scaleInt(cropInfo.vs,
                     state->video_scale.v.denominator,
                     state->video_scale.v.numerator);
-        videoRet->top += tmp;
+        tmp_b = scaleInt(cropInfo.be,
+                    state->video_scale.v.denominator,
+                    state->video_scale.v.numerator);
+        videoRet->top += tmp_t;
         if (afdDesc->posType == ACTIVE_TOP &&
                 (compareRatio(afdDesc->srcRatio, state->video_ratio) > 0))
-            videoRet->height -= tmp;
+            videoRet->height -= tmp_t;
         else
-            videoRet->height -= tmp * 2;
+            videoRet->height -= (tmp_t + tmp_b);
     }
 }
 
