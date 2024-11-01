@@ -267,14 +267,22 @@ static void scaleFrameToAr(S_VT_CONVERSION_STATE *state) {
     }
 }
 
-static void scaleArToFrame(S_VT_CONVERSION_STATE *state, S_RECTANGLE *videoRet) {
-    videoRet->left =
-        videoRet->left * state->video_scale.h.numerator / state->video_scale.h.denominator;
+static void scaleArToFrame(S_AFD_DESC_T * afdDesc,
+                                S_VT_CONVERSION_STATE *state,
+                                S_RECTANGLE *videoRet) {
+
+    videoRet->left = scaleInt(videoRet->left,
+        state->video_scale.h.numerator, state->video_scale.h.denominator);
     videoRet->width = state->video_width - (videoRet->left * 2);
-    videoRet->top =
-        videoRet->top * state->video_scale.v.numerator / state->video_scale.v.denominator;
-    videoRet->height =
-        videoRet->height * state->video_scale.v.numerator / state->video_scale.v.denominator;
+
+    videoRet->top = scaleInt(videoRet->top,
+        state->video_scale.v.numerator, state->video_scale.v.denominator);
+    if (afdDesc->posType == ACTIVE_TOP) {
+        videoRet->height = scaleInt(videoRet->height,
+            state->video_scale.v.numerator, state->video_scale.v.denominator);
+    } else {
+        videoRet->height = state->video_height - (videoRet->top * 2);
+    }
 }
 
 static void updateActiveInfo(S_VT_CONVERSION_STATE *state,
@@ -590,7 +598,7 @@ static void processAfd(S_VT_CONVERSION_STATE *state) {
             calculateDisplayPosition(state->screen_width, state->screen_height,
                 &output_rectangle, &outputRatio);
             //scale from virtual video to frame
-            scaleArToFrame(state, &input_rectangle);
+            scaleArToFrame(&afdDesc, state, &input_rectangle);
             //calculate output ratio
             g = gcd(outputRatio.numerator, outputRatio.denominator);
             outputRatio.numerator = (outputRatio.numerator / g);
