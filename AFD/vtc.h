@@ -28,10 +28,10 @@
 
 #include <linux/types.h>
 
-#define ENABLE_INTERNAL_OVERSCAN
+//#define ENABLE_INTERNAL_OVERSCAN
 //#define ADD_CROP_RATIO_TO_OUT
 #define ENABLE_RECEIVER_BLACK_OVER_TRANSMITTER
-//#define ENABLE_PQ_OVERSCAN
+#define ENABLE_PQ_OVERSCAN
 
 typedef struct {
     int hs;
@@ -89,6 +89,8 @@ typedef struct {
     uint32_t video_height;
     uint32_t screen_width;
     uint32_t screen_height;
+    int crop_type;
+    S_VT_CROP_t src_crop;
     S_VT_CROP_t over_scan;
 } S_FRAME_DIS_INFO;
 
@@ -126,6 +128,8 @@ typedef struct {
     uint16_t virtual_video_height;
     uint16_t screen_width;
     uint16_t screen_height;
+    int crop_type;
+    S_VT_CROP_t src_crop;
     S_VT_CROP_t over_scan;
     S_VT_FRACTION video_ratio;
     E_ASPECT_RATIO video_aspect_ratio;

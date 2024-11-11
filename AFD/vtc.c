@@ -58,7 +58,7 @@ static const S_AFD_DESC_T afd_descriptions[] = {
     {9,  {0, 0}, ACTIVE_FRAME, {4, 3}},
     {10, {0, 0}, ACTIVE_FRAME, {16, 9}},
     {11, {0, 0}, ACTIVE_FRAME, {14, 9}},
-    {12, {0, 0}, ACTIVE_CENTER, {0, 0}},
+    {12, {0, 0}, ACTIVE_FRAME, {0, 0}},
     {13, {4, 3}, ACTIVE_CENTER, {14, 9}},
     {14, {16, 9}, ACTIVE_CENTER, {14, 9}},
     {15, {16, 9}, ACTIVE_CENTER, {4, 3}},
@@ -136,6 +136,11 @@ void VT_Reset(S_VT_CONVERSION_STATE* vtc) {
         new_state->video_scale.v.denominator = 1;
 
         new_state->frame_type = FRAME_UNKNOWN;
+        new_state->crop_type = 0;
+        new_state->src_crop.hs = 0;
+        new_state->src_crop.vs = 0;
+        new_state->src_crop.re = 0;
+        new_state->src_crop.be = 0;
         new_state->over_scan.hs = 0;
         new_state->over_scan.vs = 0;
         new_state->over_scan.re = 0;
@@ -244,12 +249,13 @@ static int compareRatio(S_VT_FRACTION a, S_VT_FRACTION b) {
     return (a.numerator * b.denominator - a.denominator * b.numerator);
 }
 
-static void scaleFrameToAr(S_VT_CONVERSION_STATE *state) {
+static void scaleFrameToAr(S_VT_CONVERSION_STATE *state,
+                                S_RECTANGLE *videoRet) {
     S_VT_FRACTION frameRatio = {state->video_width, state->video_height};
     int frameCmpAr = compareRatio(frameRatio, state->video_ratio);
 
     if (frameCmpAr > 0) {
-        int h = scaleInt(state->video_width,
+        int h = scaleInt(videoRet->width,
                             state->video_ratio.denominator,
                             state->video_ratio.numerator);
         int g = gcd(h, state->video_height);
@@ -257,7 +263,7 @@ static void scaleFrameToAr(S_VT_CONVERSION_STATE *state) {
         state->video_scale.v.numerator = state->video_height / g;
         state->video_scale.v.denominator = h / g;
     } else if (frameCmpAr < 0) {
-        int w = scaleInt(state->video_height,
+        int w = scaleInt(videoRet->height,
                             state->video_ratio.numerator,
                             state->video_ratio.denominator);
         int g = gcd(w, state->video_width);
@@ -265,15 +271,17 @@ static void scaleFrameToAr(S_VT_CONVERSION_STATE *state) {
         state->video_scale.h.numerator = state->video_width / g;
         state->video_scale.h.denominator = w / g;
     }
+    videoRet->width = state->virtual_video_width;
+    videoRet->height =state->virtual_video_height;
 }
 
 static void scaleArToFrame(S_AFD_DESC_T * afdDesc,
                                 S_VT_CONVERSION_STATE *state,
+                                S_RECTANGLE *frame,
                                 S_RECTANGLE *videoRet) {
-
     videoRet->left = scaleInt(videoRet->left,
         state->video_scale.h.numerator, state->video_scale.h.denominator);
-    videoRet->width = state->video_width - (videoRet->left * 2);
+    videoRet->width = frame->width - (videoRet->left * 2);
 
     videoRet->top = scaleInt(videoRet->top,
         state->video_scale.v.numerator, state->video_scale.v.denominator);
@@ -281,14 +289,13 @@ static void scaleArToFrame(S_AFD_DESC_T * afdDesc,
         videoRet->height = scaleInt(videoRet->height,
             state->video_scale.v.numerator, state->video_scale.v.denominator);
     } else {
-        videoRet->height = state->video_height - (videoRet->top * 2);
+        videoRet->height = frame->height - (videoRet->top * 2);
     }
 }
 
 static void updateActiveInfo(S_VT_CONVERSION_STATE *state,
                                     S_AFD_DESC_T * afdDesc,
-                                    S_VT_FRACTION frameRatio,
-                                    S_RECTANGLE *videoRet) {
+                                    S_VT_FRACTION frameRatio) {
     int dstCmpFrame = 0;
     uint16_t screenWidth = state->screen_width;
     uint16_t screenHeight = state->screen_height;
@@ -336,9 +343,6 @@ static void updateActiveInfo(S_VT_CONVERSION_STATE *state,
             afdDesc->activeRatio.denominator = frameRatio.denominator;
         }
     }
-    scaleFrameToAr(state);
-    videoRet->width = state->virtual_video_width;
-    videoRet->height = state->virtual_video_height;
 }
 
 static void applyOverscan(S_VT_CONVERSION_STATE *state, S_AFD_DESC_T *afdDesc, S_RECTANGLE *videoRet) {
@@ -350,29 +354,31 @@ static void applyOverscan(S_VT_CONVERSION_STATE *state, S_AFD_DESC_T *afdDesc, S
     uint16_t videoHeight = state->video_height;
     S_VT_FRACTION frameRatio = {videoWidth, videoHeight};
 
-    if (mOverscanMode == OVER_SCAN_FIXED
-        || (state->source_type != 0 && mOverscanMode == OVER_SCAN_AUTO)) {
-        apply = 1;
-        cropInfo.hs = state->over_scan.hs;
-        cropInfo.vs = state->over_scan.vs;
-        cropInfo.re = state->over_scan.re;
-        cropInfo.be = state->over_scan.be;
-    } else if (mOverscanMode == OVER_SCAN_AUTO) {
-        apply = 1;
-        ratio = 25; //25 in 1000
-        if (state->afd == 11 && compareRatio(state->video_ratio, frameRatio)) {
-            //DTG AFD 2.0 ts, afd 11 (720x576, AR 16:9) has wrong overscan area
-            //It has been fixed in 12.60, but the old stream is still using
-            cropInfo.vs = cropInfo.be = videoHeight * 20 / 1000;
-            cropInfo.hs = cropInfo.re = cropInfo.vs;
-        } else {
-            cropInfo.hs = cropInfo.re = videoWidth * ratio / 1000;
-            cropInfo.vs = cropInfo.be = videoHeight * ratio / 1000;
-        }
-        if (videoHeight >= 2160) {
-            //no overscan for 4k/8k
-            cropInfo.hs = cropInfo.re = 0;
-            cropInfo.vs = cropInfo.be = 0;
+    if (state->crop_type == 0) {
+        if (mOverscanMode == OVER_SCAN_FIXED
+            || (state->source_type != 0 && mOverscanMode == OVER_SCAN_AUTO)) {
+            apply = 1;
+            cropInfo.hs = state->over_scan.hs;
+            cropInfo.vs = state->over_scan.vs;
+            cropInfo.re = state->over_scan.re;
+            cropInfo.be = state->over_scan.be;
+        } else if (mOverscanMode == OVER_SCAN_AUTO) {
+            apply = 1;
+            ratio = 25; //25 in 1000
+            if (state->afd == 11 && compareRatio(state->video_ratio, frameRatio)) {
+                //DTG AFD 2.0 ts, afd 11 (720x576, AR 16:9) has wrong overscan area
+                //It has been fixed in 12.60, but the old stream is still using
+                cropInfo.vs = cropInfo.be = videoHeight * 20 / 1000;
+                cropInfo.hs = cropInfo.re = cropInfo.vs;
+            } else {
+                cropInfo.hs = cropInfo.re = videoWidth * ratio / 1000;
+                cropInfo.vs = cropInfo.be = videoHeight * ratio / 1000;
+            }
+            if (videoHeight >= 2160) {
+                //no overscan for 4k/8k
+                cropInfo.hs = cropInfo.re = 0;
+                cropInfo.vs = cropInfo.be = 0;
+            }
         }
     }
 
@@ -555,15 +561,22 @@ static void doAppScaling(S_VT_CONVERSION_STATE *state, S_RECTANGLE * output) {
 
 static void processAfd(S_VT_CONVERSION_STATE *state) {
     S_RECTANGLE input_rectangle, output_rectangle;
+    S_RECTANGLE afd_video_rect;
     S_VT_FRACTION frameRatio;
     S_VT_FRACTION outputRatio;
     S_AFD_DESC_T afdDesc;
     int g;
 
-    input_rectangle.top = 0;
-    input_rectangle.left = 0;
-    input_rectangle.width = state->video_width;
-    input_rectangle.height = state->video_height;
+    input_rectangle.top = state->src_crop.vs;
+    input_rectangle.left = state->src_crop.hs;
+    input_rectangle.width =
+        state->video_width - (state->src_crop.hs + state->src_crop.re);
+    input_rectangle.height =
+        state->video_height - (state->src_crop.vs + state->src_crop.be);
+
+    afd_video_rect.left = afd_video_rect.top = 0;
+    afd_video_rect.width = input_rectangle.width;
+    afd_video_rect.height = input_rectangle.height;
 
     output_rectangle.left = 0;
     output_rectangle.top = 0;
@@ -583,22 +596,29 @@ static void processAfd(S_VT_CONVERSION_STATE *state) {
         afdDesc.posType = ACTIVE_CENTER;
         findAfdDesc(state->source_type, state->afd, &afdDesc);
         if (afdDesc.afd != 0xff) {
-            //update dynamic src info for afd 8, and scale video frame to math ar
-            updateActiveInfo(state, &afdDesc, frameRatio, &input_rectangle);
+            //update dynamic src info for afd 8
+            updateActiveInfo(state, &afdDesc, frameRatio);
+            //scale video frame to math ar
+            scaleFrameToAr(state, &afd_video_rect);
             //apply overscan if enabled
-            applyOverscan(state, &afdDesc, &input_rectangle);
+            applyOverscan(state, &afdDesc, &afd_video_rect);
+
             //for afd 4, directly scale to display
             //cropToDisplay(state, &afdDesc, frameRatio, &input_rectangle, &outputRatio);
             //crop extra area in the src to frame
-            cropUselessArea(&afdDesc, frameRatio, &input_rectangle, &outputRatio);
+            cropUselessArea(&afdDesc, frameRatio, &afd_video_rect, &outputRatio);
             //crop shoot and protect area base on display ratio
             cropProtectArea(&afdDesc, state->screen_width,
-                state->screen_height, &input_rectangle, &outputRatio);
+                state->screen_height, &afd_video_rect, &outputRatio);
+
             //place to screen
             calculateDisplayPosition(state->screen_width, state->screen_height,
                 &output_rectangle, &outputRatio);
+
             //scale from virtual video to frame
-            scaleArToFrame(&afdDesc, state, &input_rectangle);
+            //To improve precision, we pass input_rectangle to calculate w/h.
+            scaleArToFrame(&afdDesc, state, &input_rectangle, &afd_video_rect);
+
             //calculate output ratio
             g = gcd(outputRatio.numerator, outputRatio.denominator);
             outputRatio.numerator = (outputRatio.numerator / g);
@@ -607,6 +627,12 @@ static void processAfd(S_VT_CONVERSION_STATE *state) {
             applyOverscan(state, &afdDesc, &input_rectangle);
         }
     }
+
+    //add src_crop, user crop to the result
+    input_rectangle.top += afd_video_rect.top;
+    input_rectangle.left += afd_video_rect.left;
+    input_rectangle.width = afd_video_rect.width;
+    input_rectangle.height = afd_video_rect.height;
 
     state->input_rectangle = input_rectangle;
     state->output_rectangle = output_rectangle;
@@ -647,6 +673,20 @@ void AFDHandle(void *context, S_FRAME_DIS_INFO *frame_info,
         || state->video_height != frame_info->video_height) {
         state->video_width = frame_info->video_width;
         state->video_height = frame_info->video_height;
+        changed = TRUE;
+    }
+    if (state->crop_type != frame_info->crop_type) {
+        state->crop_type = frame_info->crop_type;
+        changed = TRUE;
+    }
+    if (state->src_crop.hs != frame_info->src_crop.hs
+        || state->src_crop.vs != frame_info->src_crop.vs
+        || state->src_crop.re != frame_info->src_crop.re
+        || state->src_crop.be != frame_info->src_crop.be) {
+        state->src_crop.hs = frame_info->src_crop.hs;
+        state->src_crop.vs = frame_info->src_crop.vs;
+        state->src_crop.re = frame_info->src_crop.re;
+        state->src_crop.be = frame_info->src_crop.be;
         changed = TRUE;
     }
     if (state->over_scan.hs != frame_info->over_scan.hs
@@ -803,7 +843,8 @@ void print_vt_state(void *context, char* buf, int count) {
     scalling_rect = getScalingRect(state);
     snprintf(buf, count, "\tenable : %d\n"
                          "\taspect : %d(0 auto, 5:cus)\n"
-                         "\tov scan: %d\n"
+                         "\tsc crop: %d[%d,%d,%d,%d]\n"
+                         "\tov scan: %d[%d,%d,%d,%d]\n"
                          "\tvalue  : %d(%s)\n"
                          "\tscaling: %d %d %d %d\n"
                          "\tres    : %d %d\n"
@@ -813,7 +854,10 @@ void print_vt_state(void *context, char* buf, int count) {
                          "\tdis out: %d %d %d %d\n",
                          state->afd_enabled,
                          state->alignment,
-                         mOverscanMode,
+                         state->crop_type, state->src_crop.hs, state->src_crop.vs,
+                         state->src_crop.re, state->src_crop.be,
+                         mOverscanMode, state->over_scan.hs, state->over_scan.vs,
+                         state->over_scan.re, state->over_scan.be,
                          state->afd,
                          state->source_type == 0 ? "decoder" : "vdin",
                          scalling_rect.left, scalling_rect.top,

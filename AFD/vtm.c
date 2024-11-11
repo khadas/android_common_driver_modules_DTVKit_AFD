@@ -206,16 +206,16 @@ void print_afd_value(char *buf, int count, int debug_val) {
 
 void print_vt_states(char *buf, int count) {
     int i;
-    char tmp_buf[1024];
+    char tmp_buf[512];
     if (!buf) return;
 
     for (i = 0; i < MAX_PLAYER_INSTANCES; i ++) {
         if (mVtContexts.vs[i].path != -1) {
-            memset(tmp_buf, 0, 1024);
-            snprintf(tmp_buf, 1024, "AFD: path %d, inst_id %d\n", mVtContexts.vs[i].path, mVtContexts.vs[i].inst_id);
+            memset(tmp_buf, 0, 512);
+            snprintf(tmp_buf, 512, "AFD: path %d, inst_id %d\n", mVtContexts.vs[i].path, mVtContexts.vs[i].inst_id);
             strcat(buf, tmp_buf);
-            memset(tmp_buf, 0, 1024);
-            print_vt_state(&(mVtContexts.vs[i].vtc), tmp_buf, 1024);
+            memset(tmp_buf, 0, 512);
+            print_vt_state(&(mVtContexts.vs[i].vtc), tmp_buf, 512);
             strcat(buf, tmp_buf);
         }
     }

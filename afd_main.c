@@ -54,7 +54,7 @@ static dev_t aml_afd_devno;
 static struct cdev *aml_afd_cdevp;
 
 
-static char afd_version_str[] = "AFD module: v2024.11.01f";
+static char afd_version_str[] = "AFD module: v2024.11.13c";
 static unsigned int afd_debug_flag;
 static unsigned int afd_debug_value_flag;
 
@@ -315,10 +315,15 @@ static int afd_info_get_wrap(void *handle, struct afd_in_param *in,
     frame_info.video_height = in->video_h;
     frame_info.screen_width = in->disp_info.x_end - in->disp_info.x_start;
     frame_info.screen_height = in->disp_info.y_end - in->disp_info.y_start;
-    frame_info.over_scan.hs = in->src_crop.left;
-    frame_info.over_scan.vs = in->src_crop.top;
-    frame_info.over_scan.re = in->src_crop.right;
-    frame_info.over_scan.be = in->src_crop.bottom;
+    frame_info.crop_type = (int)(in->select_mode);
+    frame_info.src_crop.hs = (in->src_crop.left < 0xFF) ? in->src_crop.left : 0;
+    frame_info.src_crop.vs = (in->src_crop.top < 0xFF) ? in->src_crop.top : 0;
+    frame_info.src_crop.re = (in->src_crop.right < 0xFF) ? in->src_crop.right : 0;
+    frame_info.src_crop.be = (in->src_crop.bottom < 0xFF) ? in->src_crop.bottom : 0;
+    frame_info.over_scan.hs = (in->user_crop.left < 0xFF) ? in->user_crop.left : 0;
+    frame_info.over_scan.vs = (in->user_crop.top < 0xFF) ? in->user_crop.top : 0;
+    frame_info.over_scan.re = (in->user_crop.right < 0xFF) ? in->user_crop.right : 0;
+    frame_info.over_scan.be = (in->user_crop.bottom < 0xFF) ? in->user_crop.bottom : 0;
     AFDHandle(vt_context, &frame_info, video_numerator, video_denominator, afd, extra.frame_type);
     crop = getInRectangle(vt_context);
     disp = getOutRectangle(vt_context);
@@ -552,10 +557,12 @@ static ssize_t black_policy_store(struct class *class, struct class_attribute *a
 static ssize_t state_show(struct class *cla, struct class_attribute *attr,
                             char *buf) {
     ssize_t size = 0;
-    char* tmp_buf = kzalloc(10240, GFP_KERNEL);
+    char* tmp_buf = kzalloc(512*6, GFP_KERNEL);
 
     if (tmp_buf) {
-        print_vt_states(tmp_buf, 10240);
+        print_vt_states(tmp_buf, 512*6);
+        //check buff size
+        //size = sprintf(buf, "%s\n%s\n%dBytes\n", afd_version_str, tmp_buf, strlen(tmp_buf));
         size = sprintf(buf, "%s\n%s\n", afd_version_str, tmp_buf);
         kfree(tmp_buf);
     }
