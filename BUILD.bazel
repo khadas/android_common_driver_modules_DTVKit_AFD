@@ -20,3 +20,31 @@ kernel_module(
     }),
     visibility = ["//visibility:public"],
 )
+
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers", "ddk_module")
+ddk_module(
+    name = "afd_ddk",
+    srcs = glob(
+        [
+            "**/*.c",
+            "**/*.h",
+        ],
+        exclude = [
+           "test/*.c",
+           "test/*.h",
+        ],
+    ),
+    hdrs = [
+        "//common_drivers:soc_headers",
+    ],
+    copts = [
+        "-Wno-unused-parameter",
+        "-Wno-incompatible-function-pointer-types",
+    ],
+    out = "afd_module.ko",
+    kernel_build = "//common_drivers:amlogic",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//common_drivers/drivers/media:aml_media",
+    ],
+)
