@@ -54,7 +54,7 @@ static dev_t aml_afd_devno;
 static struct cdev *aml_afd_cdevp;
 
 
-static char afd_version_str[] = "AFD module: v2024.11.13c";
+static char afd_version_str[] = "AFD module: v2025.03.19b";
 static unsigned int afd_debug_flag;
 static unsigned int afd_debug_value_flag;
 
@@ -283,13 +283,18 @@ static int afd_info_get_wrap(void *handle, struct afd_in_param *in,
     #else
         //try to fix afd not changed issue
         h264_field_changed = (extra.frame_type != FIELD_TOP || vt_context->frame_type == FIELD_TOP);
-        if (afd == 0xff) afd = vt_context->afd;
-        else if (afd != vt_context->afd) {
+        if (afd == 0xff) {
+            afd = vt_context->afd;
+            vt_context->continuous_count = 0;
+        } else if (afd != vt_context->afd) {
+            if (afd_debug_flag) {
+                pr_err("[AFD] afd changed from (%d) to (%d) times(%d)", vt_context->afd, afd, vt_context->continuous_count);
+            }
             if (afd == 0) {
                 //valid afd change to non afd, check poc == 0
                 //for mpeg12, need I frame
                 //for h264, frame or bottom field > top field
-                if (extra.poc != 0) {
+                if (extra.poc != 0 && vt_context->continuous_count < 10) {
                     afd = vt_context->afd;
                 } else {
                     if (extra.video_format == VFORMAT_MPEG12) {
@@ -304,6 +309,14 @@ static int afd_info_get_wrap(void *handle, struct afd_in_param *in,
                 if (extra.video_format == VFORMAT_H264 && !h264_field_changed) {
                     afd = vt_context->afd;
                 }
+            }
+            vt_context->continuous_count = 0;
+        } else {
+            if (vt_context->continuous_count < 10) {
+                vt_context->continuous_count++;
+            }
+            if (afd_debug_flag) {
+                pr_err("[AFD] same afd(%d) for %d times", afd, vt_context->continuous_count);
             }
         }
     #endif

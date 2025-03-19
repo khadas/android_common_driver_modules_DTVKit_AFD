@@ -110,6 +110,7 @@ void VT_Reset(S_VT_CONVERSION_STATE* vtc) {
         new_state->afd_enabled = FALSE;
         new_state->alignment = ASPECT_MODE_AUTO;
         new_state->afd = 0;//default is 1000 for aspect auto
+        new_state->continuous_count = 0;
 
         InitRect(&new_state->app_scaling_window, 0, 0, SD_WIDTH, SD_HEIGHT);
 

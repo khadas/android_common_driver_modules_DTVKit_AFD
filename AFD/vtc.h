@@ -138,6 +138,7 @@ typedef struct {
     S_VT_FRACTION out_ratio;
     S_VIDEO_SCALE video_scale;
     S_RECTANGLE input_rectangle, output_rectangle;
+    int continuous_count;
 } S_VT_CONVERSION_STATE;
 
 void VT_Set_Global_Overscan(E_OVER_SCAN_MODE mode);
