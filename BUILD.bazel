@@ -1,5 +1,5 @@
 load("//build/kernel/kleaf:kernel.bzl", "kernel_module")
-load("//common_drivers/project/kernel:kernel_select.bzl", "kernel_select")
+load("//common_drivers:amlogic_utils.bzl", "kernel_select")
 
 kernel_module(
     name = "afd",
@@ -40,7 +40,7 @@ ddk_module(
         "-Wno-incompatible-function-pointer-types",
     ],
     out = "afd_module.ko",
-    kernel_build = "//common_drivers:amlogic",
+    kernel_build = kernel_select(),
     visibility = ["//visibility:public"],
     deps = [
         "//common_drivers/drivers/media:aml_media",
