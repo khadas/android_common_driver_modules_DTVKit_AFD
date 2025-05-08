@@ -200,6 +200,17 @@ static int afd_info_get_wrap(void *handle, struct afd_in_param *in,
         video_numerator = in->video_ar.numerator;
         video_denominator = in->video_ar.denominator;
     } else {
+        //adjust screen for dlg
+        if (source_type == AFD_SOURCE_TYPE_HDMI) {
+            if (in->screen_w * in->screen_ar.denominator * 10 / (in->screen_h * in->screen_ar.numerator) > 15) {
+                if (afd_debug_flag) {
+                    pr_err("[AFD] dlg on, skip afd. video(%u,%u), screen(%u,%u,%u:%u)",
+                        in->video_w, in->video_h, in->screen_w, in->screen_h,
+                        in->screen_ar.numerator, in->screen_ar.denominator);
+                }
+                return ret;
+            }
+        }
         vdin_aspect = (source_type != AFD_SOURCE_TYPE_HDMI) ? VDIN_RATIO_4_3 : ((in->afd_info >> 4) & 0x0f);
         afd = (in->afd_info) & 0x0f;
         vt = find_vtc(DEFAULT_VDIN_PATH);
@@ -260,10 +271,11 @@ static int afd_info_get_wrap(void *handle, struct afd_in_param *in,
     }
 
     if (afd_debug_flag) {
-        pr_err("[AFD] %s: in inst(%u) with afd(%d) and vpts(%u), context: %p,(%d-%d), video ar(%d,%d), display in(%d,%d,%d,%d)",
+        pr_err("[AFD] %s: in inst(%u) with afd(%d) and vpts(%u), context: %p,(%d-%d), video ar(%d,%d), display in(%d,%d,%d,%d), screen(%d,%d,%d:%d)",
             __func__, extra.inst_id, (afd & 0x0f), extra.pts, vt, (vt?vt->path:-1), (vt?vt->inst_id:-1),
             video_numerator, video_denominator,
-            in->disp_info.x_start, in->disp_info.y_start, in->disp_info.x_end, in->disp_info.y_end);
+            in->disp_info.x_start, in->disp_info.y_start, in->disp_info.x_end, in->disp_info.y_end,
+            in->screen_w, in->screen_h, in->screen_ar.numerator, in->screen_ar.denominator);
     }
     if ((int)(in->disp_info.x_end) == -1 || (int)(in->disp_info.y_end) == -1)
         return ret;//invalid width or height, skip afd process
