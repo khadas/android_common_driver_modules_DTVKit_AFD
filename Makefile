@@ -51,7 +51,7 @@ endif
 -include $(out_dir)/include/config/auto.conf
 
 modules:
-	$(MAKE) -C $(KERNEL_SRC) M=$(M) modules ARCH=$(ARCH)  "-Wno-error -I$(EXTRA_CFLAGS1) $(CONFIGS_BUILD) $(EXTRA_INCLUDE) $(KBUILD_CFLAGS_MODULE)" $(AFD_CONFIGS)
+	$(MAKE) -C $(KERNEL_SRC) M=$(M) modules ARCH=$(ARCH)  "EXTRA_CFLAGS+=-Wno-error $(CONFIGS_BUILD) $(KBUILD_CFLAGS_MODULE)" $(AFD_CONFIGS)
 
 all:modules
 

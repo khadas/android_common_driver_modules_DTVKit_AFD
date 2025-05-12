@@ -409,7 +409,13 @@ const struct VPP_AFD_Func_Ptr gAFD_Func = {
 /*********************************************************
  * /sys/class/afd_module APIs
  *********************************************************/
-static ssize_t debug_show(struct class *class, struct class_attribute *attr,
+#if LINUX_VERSION_CODE <= KERNEL_VERSION(6, 3, 13)
+#define P_CLASS_CONST
+#else
+#define P_CLASS_CONST const
+#endif
+
+static ssize_t debug_show(P_CLASS_CONST struct class *class, P_CLASS_CONST struct class_attribute *attr,
                           char *buf) {
     ssize_t size = 0;
 
@@ -418,7 +424,7 @@ static ssize_t debug_show(struct class *class, struct class_attribute *attr,
     return size;
 }
 
-static ssize_t debug_store(struct class *class, struct class_attribute *attr,
+static ssize_t debug_store(P_CLASS_CONST struct class *class, P_CLASS_CONST struct class_attribute *attr,
                            const char *buf, size_t size) {
     unsigned int val;
     ssize_t ret;
@@ -432,7 +438,7 @@ static ssize_t debug_store(struct class *class, struct class_attribute *attr,
     return size;
 }
 
-static ssize_t value_show(struct class *class, struct class_attribute *attr,
+static ssize_t value_show(P_CLASS_CONST struct class *class, P_CLASS_CONST struct class_attribute *attr,
                           char *buf) {
     ssize_t size;
     char tmp_buf[1024];
@@ -443,7 +449,7 @@ static ssize_t value_show(struct class *class, struct class_attribute *attr,
     return size;
 }
 
-static ssize_t value_store(struct class *class, struct class_attribute *attr,
+static ssize_t value_store(P_CLASS_CONST struct class *class, P_CLASS_CONST struct class_attribute *attr,
                            const char *buf, size_t size) {
     unsigned int val;
     ssize_t ret;
@@ -459,12 +465,12 @@ static ssize_t value_store(struct class *class, struct class_attribute *attr,
     return size;
 }
 
-static ssize_t enable_show(struct class *class, struct class_attribute *attr,
+static ssize_t enable_show(P_CLASS_CONST struct class *class, P_CLASS_CONST struct class_attribute *attr,
                            char *buf) {
     return 0;
 }
 
-static ssize_t enable_store(struct class *class, struct class_attribute *attr,
+static ssize_t enable_store(P_CLASS_CONST struct class *class, P_CLASS_CONST struct class_attribute *attr,
                             const char *buf, size_t size) {
     int parsed[3];
     S_VT_CONVERSION_STATE* vt_context;
@@ -502,23 +508,23 @@ static ssize_t enable_store(struct class *class, struct class_attribute *attr,
     return size;
 }
 
-static ssize_t scaling_show(struct class *cla, struct class_attribute *attr,
+static ssize_t scaling_show(P_CLASS_CONST struct class *cla, P_CLASS_CONST struct class_attribute *attr,
                             char *buf) {
     return 0;
 }
 
-static ssize_t scaling_store(struct class *cla, struct class_attribute *attr,
+static ssize_t scaling_store(P_CLASS_CONST struct class *cla, P_CLASS_CONST struct class_attribute *attr,
                              const char *buf, size_t count) {
     update_scaling_rect(buf);
     return strnlen(buf, count);
 }
 
-static ssize_t aspect_mode_show(struct class *cla, struct class_attribute *attr,
+static ssize_t aspect_mode_show(P_CLASS_CONST struct class *cla, P_CLASS_CONST struct class_attribute *attr,
                             char *buf) {
     return 0;
 }
 
-static ssize_t aspect_mode_store(struct class *cla, struct class_attribute *attr,
+static ssize_t aspect_mode_store(P_CLASS_CONST struct class *cla, P_CLASS_CONST struct class_attribute *attr,
                              const char *buf, size_t size) {
     int parsed[2];
 
@@ -529,12 +535,12 @@ static ssize_t aspect_mode_store(struct class *cla, struct class_attribute *attr
     return size;
 }
 
-static ssize_t overscan_mode_show(struct class *class, struct class_attribute *attr,
+static ssize_t overscan_mode_show(P_CLASS_CONST struct class *class, P_CLASS_CONST struct class_attribute *attr,
                           char *buf) {
     return 0;
 }
 
-static ssize_t overscan_mode_store(struct class *class, struct class_attribute *attr,
+static ssize_t overscan_mode_store(P_CLASS_CONST struct class *class, P_CLASS_CONST struct class_attribute *attr,
                            const char *buf, size_t size) {
     unsigned int val;
     ssize_t ret;
@@ -548,12 +554,12 @@ static ssize_t overscan_mode_store(struct class *class, struct class_attribute *
     return size;
 }
 
-static ssize_t black_policy_show(struct class *class, struct class_attribute *attr,
+static ssize_t black_policy_show(P_CLASS_CONST struct class *class, P_CLASS_CONST struct class_attribute *attr,
                           char *buf) {
     return 0;
 }
 
-static ssize_t black_policy_store(struct class *class, struct class_attribute *attr,
+static ssize_t black_policy_store(P_CLASS_CONST struct class *class, P_CLASS_CONST struct class_attribute *attr,
                            const char *buf, size_t size) {
     unsigned int val;
     ssize_t ret;
@@ -567,7 +573,7 @@ static ssize_t black_policy_store(struct class *class, struct class_attribute *a
     return size;
 }
 
-static ssize_t state_show(struct class *cla, struct class_attribute *attr,
+static ssize_t state_show(P_CLASS_CONST struct class *cla, P_CLASS_CONST struct class_attribute *attr,
                             char *buf) {
     ssize_t size = 0;
     char* tmp_buf = kzalloc(512*6, GFP_KERNEL);
@@ -583,7 +589,7 @@ static ssize_t state_show(struct class *cla, struct class_attribute *attr,
     return size;
 }
 
-static ssize_t state_store(struct class *cla, struct class_attribute *attr,
+static ssize_t state_store(P_CLASS_CONST struct class *cla, P_CLASS_CONST struct class_attribute *attr,
                              const char *buf, size_t size) {
     return size;
 }
