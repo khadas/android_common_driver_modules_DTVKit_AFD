@@ -206,8 +206,11 @@ void print_afd_value(char *buf, int count, int debug_val) {
 
 void print_vt_states(char *buf, int count) {
     int i;
-    char tmp_buf[512];
-    if (!buf) return;
+    char *tmp_buf = kzalloc(512, GFP_KERNEL);
+    if (!buf || !tmp_buf) {
+        if (tmp_buf) kfree(tmp_buf);
+        return;
+    }
 
     for (i = 0; i < MAX_PLAYER_INSTANCES; i ++) {
         if (mVtContexts.vs[i].path != -1) {
@@ -219,4 +222,5 @@ void print_vt_states(char *buf, int count) {
             strcat(buf, tmp_buf);
         }
     }
+    kfree(tmp_buf);
 }

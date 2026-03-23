@@ -453,10 +453,13 @@ static ssize_t debug_store(P_CLASS_CONST struct class *class, P_CLASS_CONST stru
 static ssize_t value_show(P_CLASS_CONST struct class *class, P_CLASS_CONST struct class_attribute *attr,
                           char *buf) {
     ssize_t size;
-    char tmp_buf[1024];
+    char *tmp_buf = kzalloc(1024, GFP_KERNEL);
+
+    if (!tmp_buf) return 0;
 
     print_afd_value(tmp_buf, 1024, (afd_debug_flag ? afd_debug_value_flag : 0xff));
     size = sprintf(buf, "%s%s\n", (afd_debug_flag ? "Debug on:\n" : ""), tmp_buf);
+    kfree(tmp_buf);
 
     return size;
 }
