@@ -38,6 +38,7 @@ void init_vt_context(void) {
         mVtContexts.vs[i].inst_id = -1;
         VT_Reset(&(mVtContexts.vs[i].vtc));
         mVtContexts.vs[i].handle = NULL;
+        mVtContexts.vs[i].released = 0;
     }
 
     #ifdef ENABLE_INTERNAL_OVERSCAN
@@ -58,17 +59,27 @@ void init_vt_context(void) {
 
 void* create_vtc(int path) {
     int i;
-    void *findVtc = find_vtc(path);
+    VT_NODE_t *vt = find_vtc(path);
 
-    if (findVtc) return findVtc;
+    if (vt) {
+        if (vt->released) {
+            vt->inst_id = 0;
+            vt->handle = NULL;
+            VT_Reset(&(vt->vtc));
+            VT_SetVideoAlignmentPref(&(vt->vtc), mVtContexts.mAspectMode);
+            vt->released = 0;
+        }
+        return vt;
+    }
 
     for (i = 0; i < MAX_PLAYER_INSTANCES; i ++) {
-        if (mVtContexts.vs[i].path == -1) {
+        if (mVtContexts.vs[i].path == -1 || mVtContexts.vs[i].released == 1) {
             mVtContexts.vs[i].path = path;
             mVtContexts.vs[i].inst_id = 0;
             mVtContexts.vs[i].handle = NULL;
             VT_Reset(&(mVtContexts.vs[i].vtc));
             VT_SetVideoAlignmentPref(&(mVtContexts.vs[i].vtc), mVtContexts.mAspectMode);
+            mVtContexts.vs[i].released = 0;
             return &(mVtContexts.vs[i]);
         }
     }
@@ -119,10 +130,7 @@ int release_vtc(int path) {
 
     for (i = 0; i < MAX_PLAYER_INSTANCES; i ++) {
         if (mVtContexts.vs[i].path == path) {
-            mVtContexts.vs[i].path = -1;
-            mVtContexts.vs[i].inst_id = -1;
-            mVtContexts.vs[i].handle = NULL;
-            VT_Reset(&(mVtContexts.vs[i].vtc));
+            mVtContexts.vs[i].released = 1;
             return path;
         }
     }
@@ -134,7 +142,7 @@ void apply_aspect(int mode) {
 
     mVtContexts.mAspectMode = mode;
     for (i = 0; i < MAX_PLAYER_INSTANCES; i ++) {
-        if (mVtContexts.vs[i].path != -1) {
+        if (mVtContexts.vs[i].path != -1 && !mVtContexts.vs[i].released) {
             VT_SetVideoAlignmentPref(&(mVtContexts.vs[i].vtc), mVtContexts.mAspectMode);
         }
     }
@@ -147,7 +155,7 @@ void set_over_scan_mode(int mode) {
         VT_Set_Global_Overscan((E_OVER_SCAN_MODE)mode);
 
         for (i = 0; i < MAX_PLAYER_INSTANCES; i ++) {
-            if (mVtContexts.vs[i].path != -1) {
+            if (mVtContexts.vs[i].path != -1 && !mVtContexts.vs[i].released) {
                 mVtContexts.vs[i].vtc.settings_changed = 1;
             }
         }
@@ -160,7 +168,7 @@ void set_black_policy(int policy) {
     VT_SetBlackPolicy(policy);
 
     for (i = 0; i < MAX_PLAYER_INSTANCES; i ++) {
-        if (mVtContexts.vs[i].path != -1) {
+        if (mVtContexts.vs[i].path != -1 && !mVtContexts.vs[i].released) {
             mVtContexts.vs[i].vtc.settings_changed = 1;
         }
     }
@@ -176,7 +184,7 @@ unsigned int get_vtc_paths(int* array, unsigned int size) {
     for (i = 0; i < MAX_PLAYER_INSTANCES; i ++) {
         if (index < size) {
             path = mVtContexts.vs[i].path;
-            if (path != -1) {
+            if (path != -1 && !mVtContexts.vs[i].released) {
                 array[index] = path;
                 index ++;
             }
@@ -193,7 +201,7 @@ void print_afd_value(char *buf, int count, int debug_val) {
     if (!buf) return;
 
     for (i = 0; i < MAX_PLAYER_INSTANCES; i ++) {
-        if (mVtContexts.vs[i].path != -1) {
+        if (mVtContexts.vs[i].path != -1 && !mVtContexts.vs[i].released) {
             value = mVtContexts.vs[i].vtc.afd;
             if (debug_val != 0xff)
                 value = debug_val;
@@ -213,7 +221,7 @@ void print_vt_states(char *buf, int count) {
     }
 
     for (i = 0; i < MAX_PLAYER_INSTANCES; i ++) {
-        if (mVtContexts.vs[i].path != -1) {
+        if (mVtContexts.vs[i].path != -1 && !mVtContexts.vs[i].released) {
             memset(tmp_buf, 0, 512);
             snprintf(tmp_buf, 512, "AFD: path %d, inst_id %d\n", mVtContexts.vs[i].path, mVtContexts.vs[i].inst_id);
             strcat(buf, tmp_buf);

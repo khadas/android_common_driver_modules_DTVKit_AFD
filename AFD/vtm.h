@@ -34,6 +34,7 @@ typedef struct vt_context {
     int inst_id;
     S_VT_CONVERSION_STATE vtc;
     void * handle;
+    int released;
 }VT_NODE_t;
 
 typedef struct {

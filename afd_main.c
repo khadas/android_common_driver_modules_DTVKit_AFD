@@ -54,7 +54,7 @@ static dev_t aml_afd_devno;
 static struct cdev *aml_afd_cdevp;
 
 
-static char afd_version_str[] = "AFD module: v2025.03.19b";
+static char afd_version_str[] = "AFD module: v2025.04.23a";
 static unsigned int afd_debug_flag;
 static unsigned int afd_debug_value_flag;
 
@@ -140,6 +140,9 @@ static void update_scaling_rect(const char *para) {
         scale_type = parsed[1];
         if (scale_type == 0) {
             vt = find_vtc(path);
+            if (vt && vt->released) {
+                return;
+            }
             if (!vt) {
                 vt = create_vtc(path);
             }
@@ -504,17 +507,17 @@ static ssize_t enable_store(P_CLASS_CONST struct class *class, P_CLASS_CONST str
             vt_context = vt ? &(vt->vtc) : NULL;
             if (vt_context) VT_Enter(vt_context);
             if (afd_debug_flag) {
-                pr_err("[AFD] enter afd");
+                pr_err("[AFD] enter afd %d-%d", path, inst_id);
             }
         } else {
             if (vt) {
-                S_VT_CONVERSION_STATE* vt_context = vt ? &(vt->vtc) : NULL;
-                if (vt_context) VT_Leave(vt_context);
+                //S_VT_CONVERSION_STATE* vt_context = vt ? &(vt->vtc) : NULL;
+                //if (vt_context) VT_Leave(vt_context); //Lazy release, remove this
                 if (release_vtc(path) != path) {
                     pr_err("[AFD]: %s- no %d exist\n", __func__, path);
                 }
                 if (afd_debug_flag) {
-                    pr_err("[AFD] leave afd");
+                    pr_err("[AFD] leave afd %d-%d", path, inst_id);
                 }
             }
         }
@@ -671,16 +674,21 @@ static void try_create_vtc(int path, int inst_id) {
         vt->inst_id = inst_id;
     vt_context = vt ? &(vt->vtc) : NULL;
     if (vt_context) VT_Enter(vt_context);
+    if (afd_debug_flag) {
+        pr_err("[AFD] enter afd %d-%d", path, vt->inst_id);
+    }
 }
 
 static void try_release_vtc(int path) {
-    S_VT_CONVERSION_STATE* vt_context = NULL;
+    //S_VT_CONVERSION_STATE* vt_context = NULL;
     VT_NODE_t *vt = find_vtc(path);
 
-    vt_context = vt ? &(vt->vtc) : NULL;
-    if (vt_context) VT_Leave(vt_context);
+    //vt_context = vt ? &(vt->vtc) : NULL;
+    //if (vt_context) VT_Leave(vt_context); //Lazy release, remove this
     if (release_vtc(path) != path) {
         pr_err("[AFD]: %s- failed to release %d\n", __func__, path);
+    } else if (afd_debug_flag) {
+        pr_err("[AFD] leave afd %d-%d", path, vt->inst_id);
     }
 }
 
@@ -694,7 +702,16 @@ static void try_apply_scaling(struct afd_ctl_scaling_t *s) {
         rect.top = s->scaling.scaling_rect.b;
         rect.width = s->scaling.scaling_rect.c;
         rect.height = s->scaling.scaling_rect.d;
-        vt = create_vtc(s->path);//find or create
+
+        vt = find_vtc(s->path);
+        if (vt && vt->released && s->scaling.type == 0) {
+            return;
+        }
+
+        if (!vt) {
+            vt = create_vtc(s->path);
+        }
+
         if (vt) {
             vt_context = vt ? &(vt->vtc) : NULL;
             if (vt_context) {
