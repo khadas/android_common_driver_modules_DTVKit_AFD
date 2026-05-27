@@ -54,7 +54,7 @@ static dev_t aml_afd_devno;
 static struct cdev *aml_afd_cdevp;
 
 
-static char afd_version_str[] = "AFD module: v2025.04.23a";
+static char afd_version_str[] = "AFD module: v2026.05.27c";
 static unsigned int afd_debug_flag;
 static unsigned int afd_debug_value_flag;
 
@@ -118,18 +118,21 @@ static void update_scaling_rect(const char *para) {
         res_width = parsed[6];
         res_height = parsed[7];
         vt = find_vtc(path);
-        if (!vt) {
-            vt = create_vtc(path);
-        }
-        vt_context = vt ? &(vt->vtc) : NULL;
-        if (vt_context) {
-            if (scale_type) {
-                VT_SetAppScaling(vt_context, &rect, res_width, res_height);
-            } else {
-                VT_DisableScalingMode(vt_context);
+        if (scale_type == 0) {
+            if (vt && !vt->released) {
+                vt_context = vt ? &(vt->vtc) : NULL;
+                if (vt_context) {
+                    VT_DisableScalingMode(vt_context);
+                }
             }
         } else {
-            pr_err("[AFD]: %s- no %d exist\n", __func__, path);
+            if (!vt || vt->released) {
+                vt = create_vtc(path);
+            }
+            vt_context = vt ? &(vt->vtc) : NULL;
+            if (vt_context) {
+                VT_SetAppScaling(vt_context, &rect, res_width, res_height);
+            }
         }
     } else if (parse_para(para, 8, parsed) == 2) {
         //if two parameters passed, para[1] must 0
@@ -140,15 +143,11 @@ static void update_scaling_rect(const char *para) {
         scale_type = parsed[1];
         if (scale_type == 0) {
             vt = find_vtc(path);
-            if (vt && vt->released) {
-                return;
-            }
-            if (!vt) {
-                vt = create_vtc(path);
-            }
-            vt_context = vt ? &(vt->vtc) : NULL;
-            if (vt_context) {
-                VT_DisableScalingMode(vt_context);
+            if (vt && !vt->released) {
+                vt_context = vt ? &(vt->vtc) : NULL;
+                if (vt_context) {
+                    VT_DisableScalingMode(vt_context);
+                }
             }
         }
     }
@@ -497,11 +496,8 @@ static ssize_t enable_store(P_CLASS_CONST struct class *class, P_CLASS_CONST str
         int path = parsed[0];
         int inst_id = parsed[1];
         int enable = parsed[2];
-        VT_NODE_t *vt = find_vtc(path);
         if (enable) {
-            if (!vt) {
-                vt = create_vtc(path);
-            }
+            VT_NODE_t *vt = create_vtc(path);
             if (vt && vt->inst_id == -1)
                 vt->inst_id = inst_id;
             vt_context = vt ? &(vt->vtc) : NULL;
@@ -510,6 +506,7 @@ static ssize_t enable_store(P_CLASS_CONST struct class *class, P_CLASS_CONST str
                 pr_err("[AFD] enter afd %d-%d", path, inst_id);
             }
         } else {
+            VT_NODE_t *vt = find_vtc(path);
             if (vt) {
                 //S_VT_CONVERSION_STATE* vt_context = vt ? &(vt->vtc) : NULL;
                 //if (vt_context) VT_Leave(vt_context); //Lazy release, remove this
@@ -704,22 +701,20 @@ static void try_apply_scaling(struct afd_ctl_scaling_t *s) {
         rect.height = s->scaling.scaling_rect.d;
 
         vt = find_vtc(s->path);
-        if (vt && vt->released && s->scaling.type == 0) {
-            return;
-        }
-
-        if (!vt) {
-            vt = create_vtc(s->path);
-        }
-
-        if (vt) {
-            vt_context = vt ? &(vt->vtc) : NULL;
-            if (vt_context) {
-                if (s->scaling.type) {
-                    VT_SetAppScaling(vt_context, &rect, s->scaling.resolution_width, s->scaling.resolution_height);
-                } else {
+        if (s->scaling.type == 0) {
+            if (vt && !vt->released) {
+                vt_context = vt ? &(vt->vtc) : NULL;
+                if (vt_context) {
                     VT_DisableScalingMode(vt_context);
                 }
+            }
+        } else {
+            if (!vt || vt->released) {
+                vt = create_vtc(s->path);
+            }
+            vt_context = vt ? &(vt->vtc) : NULL;
+            if (vt_context) {
+                VT_SetAppScaling(vt_context, &rect, s->scaling.resolution_width, s->scaling.resolution_height);
             }
         }
     }
