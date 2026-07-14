@@ -259,7 +259,7 @@ static int afd_info_get_wrap(void *handle, struct afd_in_param *in,
         if (vt) {
             //for some platform not do afd_release, use inst_id to
             //check whether player changed
-            if (extra.inst_id > vt->inst_id && vt->handle != NULL) {
+            if (extra.inst_id != vt->inst_id && vt->handle != NULL) {
                 aspect = vt->vtc.alignment;
                 VT_Reset(&(vt->vtc));
                 VT_SetVideoAlignmentPref(&(vt->vtc), aspect);
